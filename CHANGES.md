@@ -1,5 +1,38 @@
 # Changelog
 
+## v3.1.10 (2026-10-12)
+
+**Plugin version:** 2026032412
+
+### Fixed
+- **Multiple textareas on a page — only the first saved (Issue #9)** — when a
+  Moodle activity placed two or more editor textareas on one form (e.g.
+  mod_tracker's description + solution fields), only the first textarea's content
+  was persisted. Root cause: the editor only pushed content back to the hidden
+  Moodle textarea on the form `submit` event, so AJAX submissions, dynamic-form
+  APIs, and non-standard save mechanisms never received the content. Fixed by
+  adding **continuous content sync** — an `input` event listener on both the
+  WYSIWYG and source-code views that keeps the hidden textarea updated in real
+  time (debounced 300 ms), plus a 5-second heartbeat for toolbar/drag-drop
+  actions that do not fire `input`. The form-submit sync remains as a safety net.
+- **File picker opened multiple times on multi-textarea pages** — each editor
+  instance added its own global `postMessage` listener without checking which
+  iframe sent the message. With N editors, every file-picker request was handled
+  N times, opening duplicate picker dialogs and routing responses to the wrong
+  editors. Fixed by checking `event.source === iframe.contentWindow` so each
+  listener only processes messages from its own iframe.
+- **Autosave draft collision between editors on the same page** — all editor
+  iframes shared the same `localStorage` autosave key (based on the iframe URL),
+  so the last editor to auto-save overwrote all others' drafts. Fixed by
+  building the key from the parent Moodle page URL + the textarea element ID
+  (now passed as an `elementid` URL parameter), giving each editor its own slot.
+- **Autosave draft-restore checked wrong textarea** — the draft-restore logic
+  used `querySelector('textarea[id$="editoreditable"]')` which always matched
+  the first textarea on the page. Now uses the specific element ID to check the
+  correct textarea.
+
+---
+
 ## v3.1.9 (2026-10-12)
 
 **Plugin version:** 2026032411

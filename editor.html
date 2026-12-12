@@ -5906,11 +5906,15 @@ function toggleDarkMode(){_darkMode=!_darkMode;document.body.classList.toggle('d
 
 // ─── Auto-save ───
 // ─── Auto-save System ───
-// localStorage path: Key = 'ce_autosave_<page_identifier>'
-// The key is based on the URL search params (which contain the Moodle element ID)
-// In Moodle context: ce_autosave_?v=2026032000&enable_menubar=1&... (unique per editor instance)
+// localStorage key = 'ce_autosave_<parent_page>_<element_id>'
+// Uses the parent Moodle page URL + textarea element ID so each editor
+// instance on every page gets its own independent autosave slot.
 // Storage location: Browser localStorage (DevTools → Application → Local Storage → your domain)
-var _autosaveKey = 'ce_autosave_' + (window.location.pathname + window.location.search).replace(/[^a-zA-Z0-9]/g, '_').substring(0, 80);
+var _urlParams = new URLSearchParams(window.location.search);
+var _elementId = _urlParams.get('elementid') || '';
+var _parentPath = '';
+try { _parentPath = window.parent.location.pathname + window.parent.location.search; } catch(e) { _parentPath = window.location.pathname; }
+var _autosaveKey = 'ce_autosave_' + (_parentPath + '_' + _elementId).replace(/[^a-zA-Z0-9]/g, '_').substring(0, 120);
 var _autosaveDebounce = null;
 var _autosaveDirty = false;
 
@@ -5951,7 +5955,11 @@ function initAutosave() {
     var draft = localStorage.getItem(_autosaveKey);
     // Check: is the editor truly empty? Also check the parent textarea
     // to ensure Moodle hasn't pre-filled it with existing content.
-    var parentTextarea = window.parent ? window.parent.document.querySelector('textarea[id$="editoreditable"]') : null;
+    // Use the specific element ID (passed via URL param) so each editor
+    // on a multi-textarea page checks its own textarea, not the first one.
+    var parentTextarea = (_elementId && window.parent)
+        ? window.parent.document.getElementById(_elementId)
+        : null;
     var hasExistingContent = parentTextarea && parentTextarea.value && parentTextarea.value.trim().length > 0;
     var editorEmpty = editor.innerHTML.trim() === '' || editor.innerHTML.trim() === '<br>' || editor.innerHTML.trim() === '<p><br></p>';
     if (draft && editorEmpty && !hasExistingContent) {

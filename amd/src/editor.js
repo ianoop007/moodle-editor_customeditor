@@ -137,6 +137,50 @@ export const init = (elementid) => {
             } catch (e) {
                 window.console.warn('Custom editor load:', e);
             }
+
+            // ─── Continuous content sync (fixes multi-textarea save — Issue #9) ───
+            // Keep the hidden textarea updated on every content change, so that
+            // forms using AJAX submission, dynamic-form APIs, or any mechanism
+            // other than the standard <form> submit event receive the content.
+            setTimeout(() => {
+                try {
+                    const iframeDoc = iframe.contentDocument || iframe.contentWindow.document;
+                    const editorEl = iframeDoc.getElementById('editor');
+                    const sourceEl = iframeDoc.getElementById('sourceEditor');
+                    let syncTimer;
+                    const debouncedSync = () => {
+                        clearTimeout(syncTimer);
+                        syncTimer = setTimeout(() => {
+                            try {
+                                textarea.value = iframe.contentWindow.getMoodleEditorContent();
+                            } catch (ignore) {
+                                // Iframe may have navigated or been removed.
+                            }
+                        }, 300);
+                    };
+                    if (editorEl) {
+                        editorEl.addEventListener('input', debouncedSync);
+                    }
+                    if (sourceEl) {
+                        sourceEl.addEventListener('input', debouncedSync);
+                    }
+                    // Heartbeat: sync every 5 s as a fallback for paste, drag-drop,
+                    // toolbar actions (bold, insert image…) that may not fire 'input'.
+                    const heartbeat = setInterval(() => {
+                        if (!document.body.contains(iframe)) {
+                            clearInterval(heartbeat);
+                            return;
+                        }
+                        try {
+                            textarea.value = iframe.contentWindow.getMoodleEditorContent();
+                        } catch (ignore) {
+                            clearInterval(heartbeat);
+                        }
+                    }, 5000);
+                } catch (e) {
+                    window.console.warn('Custom editor continuous sync setup:', e);
+                }
+            }, 200);
         });
 
         // ─── Moodle File Picker integration ───
@@ -144,6 +188,12 @@ export const init = (elementid) => {
         // Opens Moodle's built-in M.core_filepicker, and sends the selected file URL back.
         // eslint-disable-next-line complexity
         window.addEventListener('message', (event) => {
+            // Only process messages originating from THIS editor's iframe.
+            // Without this check, every init() listener fires for every iframe's
+            // messages, causing duplicate file-picker opens on multi-textarea pages.
+            if (event.source !== iframe.contentWindow) {
+                return;
+            }
             if (!event.data || event.data.type !== 'customeditor-filepicker') {
                 return;
             }

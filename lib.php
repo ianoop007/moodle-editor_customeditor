@@ -155,6 +155,10 @@ class customeditor_texteditor extends texteditor {
             }
         }
 
+        // Pass the textarea element ID so each iframe gets a unique URL
+        // (used for per-instance autosave keys and parent textarea lookup).
+        $params['elementid'] = $elementid;
+
         // Build the editor URL with settings as query parameters.
         $editorurl = new moodle_url('/lib/editor/customeditor/editor.html', $params);
         $urlstring = $editorurl->out(false);
