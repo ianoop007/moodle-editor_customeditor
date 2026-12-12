@@ -201,8 +201,11 @@ export const init = (elementid) => {
                 return;
             }
 
-            // Determine if this is an image picker or a general file attachment
-            const isFileAttach = event.data.fileType === 'all';
+            // Determine the file type requested: 'image' (default), 'video', 'audio', or 'all'
+            const fileType = event.data.fileType || 'image';
+            const isFileAttach = fileType === 'all';
+            const isVideo = fileType === 'video';
+            const isAudio = fileType === 'audio';
             // Check if M.core_filepicker is available (Moodle's file picker)
             if (typeof M === 'undefined' || !M.core_filepicker) {
                 try {
@@ -226,12 +229,17 @@ export const init = (elementid) => {
             let fpConfig = null;
 
             if (moodleFpOptions) {
-                // Use the image file picker options from Moodle (most reliable)
+                // Pick the best fpoptions source based on file type.
                 // fpoptions is keyed by type: 'image', 'media', 'link'
-                const imageOpts = moodleFpOptions.image || moodleFpOptions.media || null;
-                if (imageOpts) {
+                let preferredOpts = null;
+                if (isVideo || isAudio) {
+                    preferredOpts = moodleFpOptions.media || moodleFpOptions.image || null;
+                } else {
+                    preferredOpts = moodleFpOptions.image || moodleFpOptions.media || null;
+                }
+                if (preferredOpts) {
                     fpConfig = {
-                        ...imageOpts,
+                        ...preferredOpts,
                         formcallback: null // Will be set below
                     };
                 }
@@ -264,18 +272,33 @@ export const init = (elementid) => {
                 };
             }
 
-            // Ensure correct client_id and accepted_types
+            // Ensure correct client_id and accepted_types based on file type
             fpConfig.clientId = 'customeditor_' + elementid + '_' + Date.now();
-            fpConfig.acceptedTypes = isFileAttach ? '*' : 'image';
+            if (isFileAttach) {
+                fpConfig.acceptedTypes = '*';
+            } else if (isVideo) {
+                fpConfig.acceptedTypes = 'video';
+            } else if (isAudio) {
+                fpConfig.acceptedTypes = 'audio';
+            } else {
+                fpConfig.acceptedTypes = 'image';
+            }
+
+            // Determine the response message type to send back to the iframe
+            let responseType = 'customeditor-filepicker-response'; // Default: image
+            if (isFileAttach) {
+                responseType = 'customeditor-fileattach-response';
+            } else if (isVideo) {
+                responseType = 'customeditor-videopicker-response';
+            } else if (isAudio) {
+                responseType = 'customeditor-audiopicker-response';
+            }
 
             // Open the file picker
             try {
                 fpConfig.formcallback = (params) => {
                     const fileUrl = params.url || '';
                     const fileName = params.file || '';
-                    const responseType = isFileAttach
-                        ? 'customeditor-fileattach-response'
-                        : 'customeditor-filepicker-response';
                     try {
                         iframe.contentWindow.postMessage({
                             type: responseType,
@@ -291,7 +314,7 @@ export const init = (elementid) => {
                 window.console.warn('File picker open error:', err);
                 try {
                     iframe.contentWindow.postMessage({
-                        type: 'customeditor-filepicker-response',
+                        type: responseType,
                         url: '',
                         error: 'Could not open file picker: ' + err.message
                     }, '*');

@@ -1222,7 +1222,8 @@ body {
         <div class="menu-dropdown-item" onclick="editorAction('insertImage')">🖼️ Image</div>
         <div class="menu-dropdown-item" onclick="editorAction('insertLink')">🔗 Link</div>
         <div class="menu-dropdown-item" onclick="editorAction('insertTable')">📊 Table</div>
-        <div class="menu-dropdown-item" onclick="editorAction('insertVideo')">🎬 Video Embed</div>
+        <div class="menu-dropdown-item" onclick="editorAction('insertVideo')">🎬 Video</div>
+        <div class="menu-dropdown-item" onclick="editorAction('insertAudio')">🔊 Audio</div>
         <div class="menu-dropdown-item" onclick="editorAction('insertH5P')">🎓 H5P Content</div>
         <div class="menu-dropdown-item" onclick="editorAction('attachFile')">📎 Attach File</div>
         <div class="menu-dropdown-item" onclick="editorAction('insertIframe')">📐 Iframe</div>
@@ -1860,24 +1861,82 @@ body {
 <!-- VIDEO MODAL -->
 <div class="modal-overlay" id="videoModal">
   <div class="modal">
-    <div class="modal-header">Embed Video<button class="modal-close" onclick="closeModal('videoModal')">✕</button></div>
+    <div class="modal-header">Insert Video<button class="modal-close" onclick="closeModal('videoModal')">✕</button></div>
     <div class="modal-body">
-      <div class="modal-input-group">
-        <label>Video URL (YouTube, Vimeo)</label>
-        <input class="modal-input" id="videoUrl" placeholder="https://www.youtube.com/watch?v=..." type="url">
+      <!-- Tab switcher for embed vs upload -->
+      <div style="display:flex;gap:0;margin-bottom:14px;border-bottom:2px solid var(--border-color)">
+        <button class="btn btn-secondary" id="videoTabEmbed" onclick="switchVideoTab('embed')" style="border-radius:6px 6px 0 0;border-bottom:2px solid var(--accent-color);font-weight:600;font-size:12px">🔗 Embed URL</button>
+        <button class="btn btn-secondary" id="videoTabFile" onclick="switchVideoTab('file')" style="border-radius:6px 6px 0 0;border-bottom:2px solid transparent;font-size:12px">📁 Upload / Moodle</button>
       </div>
-      <div class="modal-input-group">
-        <label>Width</label>
-        <input class="modal-input" id="videoWidth" value="560" type="number">
+      <!-- Embed URL tab -->
+      <div id="videoEmbedTab">
+        <div class="modal-input-group">
+          <label>Video URL (YouTube, Vimeo, Dailymotion)</label>
+          <input class="modal-input" id="videoUrl" placeholder="https://www.youtube.com/watch?v=..." type="url">
+        </div>
+        <div style="display:flex;gap:14px">
+          <div class="modal-input-group" style="flex:1">
+            <label>Width</label>
+            <input class="modal-input" id="videoWidth" value="560" type="number">
+          </div>
+          <div class="modal-input-group" style="flex:1">
+            <label>Height</label>
+            <input class="modal-input" id="videoHeight" value="315" type="number">
+          </div>
+        </div>
       </div>
-      <div class="modal-input-group">
-        <label>Height</label>
-        <input class="modal-input" id="videoHeight" value="315" type="number">
+      <!-- Upload / Moodle file tab -->
+      <div id="videoFileTab" style="display:none">
+        <div class="modal-input-group">
+          <label>Video File URL</label>
+          <div style="display:flex;gap:6px">
+            <input class="modal-input" id="videoFileUrl" placeholder="https://example.com/video.mp4" type="url" style="flex:1">
+            <button class="btn btn-secondary" onclick="browseMoodleVideo()" title="Browse video files from Moodle" style="white-space:nowrap;font-size:12px;padding:6px 12px">📁 Browse Moodle</button>
+          </div>
+        </div>
+        <div class="modal-input-group">
+          <label>Or Upload Video File</label>
+          <input type="file" id="videoFile" accept="video/mp4,video/webm,video/ogg,video/*" class="modal-input" style="padding:6px">
+        </div>
+        <div class="modal-input-group">
+          <label>Width (optional)</label>
+          <input class="modal-input" id="videoFileWidth" placeholder="e.g. 560 or 100%" type="text">
+        </div>
+        <p style="font-size:11px;color:var(--text-secondary);margin:6px 0 0">Supported formats: MP4, WebM, OGG. For large files, use <strong>Browse Moodle</strong> to upload via Moodle's file manager.</p>
       </div>
     </div>
     <div class="modal-footer">
       <button class="btn btn-secondary" onclick="closeModal('videoModal')">Cancel</button>
       <button class="btn btn-primary" onclick="insertVideo()">Insert Video</button>
+    </div>
+  </div>
+</div>
+
+<!-- AUDIO MODAL -->
+<div class="modal-overlay" id="audioModal">
+  <div class="modal">
+    <div class="modal-header">Insert Audio<button class="modal-close" onclick="closeModal('audioModal')">✕</button></div>
+    <div class="modal-body">
+      <div class="modal-input-group">
+        <label>Audio File URL</label>
+        <div style="display:flex;gap:6px">
+          <input class="modal-input" id="audioUrl" placeholder="https://example.com/audio.mp3" type="url" style="flex:1">
+          <button class="btn btn-secondary" onclick="browseMoodleAudio()" title="Browse audio files from Moodle" style="white-space:nowrap;font-size:12px;padding:6px 12px">📁 Browse Moodle</button>
+        </div>
+      </div>
+      <div class="modal-input-group">
+        <label>Or Upload Audio File</label>
+        <input type="file" id="audioFile" accept="audio/mpeg,audio/ogg,audio/wav,audio/mp4,audio/*" class="modal-input" style="padding:6px">
+      </div>
+      <div class="modal-input-group">
+        <label>Title (optional)</label>
+        <input class="modal-input" id="audioTitle" placeholder="Audio title for display">
+      </div>
+      <p style="font-size:11px;color:var(--text-secondary);margin:6px 0 0">Supported formats: MP3, WAV, OGG, M4A. For large files, use <strong>Browse Moodle</strong> to upload via Moodle's file manager.</p>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('audioModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="insertAudio()">Insert Audio</button>
     </div>
   </div>
 </div>
@@ -1962,6 +2021,7 @@ document.addEventListener('DOMContentLoaded', function() {
   if (!_isEnabled('enable_hr')) hideActions.push('insertHR');
   if (!_isEnabled('enable_special_chars')) { hideActions.push('insertSpecialChar'); hideActions.push('insertEmoji'); }
   if (!_isEnabled('enable_video')) { hideActions.push('insertVideo'); hideActions.push('insertIframe'); }
+  if (!_isEnabled('enable_audio_embed')) hideActions.push('insertAudio');
   if (!_isEnabled('enable_shapes')) hideActions.push('insertShape');
   if (!_isEnabled('enable_smartart')) hideActions.push('insertSmartArt');
   if (!_isEnabled('enable_charts')) hideActions.push('insertChart');
@@ -2496,7 +2556,18 @@ function editorAction(cmd) {
     case 'insertVideo':
       saveSelection();
       document.getElementById('videoUrl').value = '';
+      document.getElementById('videoFileUrl').value = '';
+      if (document.getElementById('videoFile')) document.getElementById('videoFile').value = '';
+      document.getElementById('videoFileWidth').value = '';
+      switchVideoTab('embed');
       openModal('videoModal');
+      break;
+    case 'insertAudio':
+      saveSelection();
+      document.getElementById('audioUrl').value = '';
+      if (document.getElementById('audioFile')) document.getElementById('audioFile').value = '';
+      document.getElementById('audioTitle').value = '';
+      openModal('audioModal');
       break;
     case 'insertIframe':
       saveSelection();
@@ -2804,6 +2875,36 @@ window.addEventListener('message', function(event) {
   }
 });
 
+// Listen for video file picker responses from parent Moodle page
+window.addEventListener('message', function(event) {
+  if (event.data && event.data.type === 'customeditor-videopicker-response') {
+    var url = event.data.url || '';
+    if (url) {
+      document.getElementById('videoFileUrl').value = url;
+      // Auto-fill title from filename
+      var titleInput = document.getElementById('audioTitle');
+      if (event.data.filename && titleInput && !titleInput.value) {
+        titleInput.value = event.data.filename.replace(/\.[^.]+$/, '');
+      }
+    }
+  }
+});
+
+// Listen for audio file picker responses from parent Moodle page
+window.addEventListener('message', function(event) {
+  if (event.data && event.data.type === 'customeditor-audiopicker-response') {
+    var url = event.data.url || '';
+    if (url) {
+      document.getElementById('audioUrl').value = url;
+      // Auto-fill title from filename if empty
+      var titleInput = document.getElementById('audioTitle');
+      if (titleInput && !titleInput.value && event.data.filename) {
+        titleInput.value = event.data.filename.replace(/\.[^.]+$/, '');
+      }
+    }
+  }
+});
+
 // ─── File Attachment (xlsx, txt, mp4, pdf, etc.) ───
 function openAttachFile() {
   // Send message to parent Moodle page to open file picker for ALL file types
@@ -3082,39 +3183,148 @@ function highlightSyntax(code, lang) {
   return result;
 }
 
-// ─── Video Embed ───
+// ─── Video Tab Switcher ───
+function switchVideoTab(tab) {
+  var embedTab = document.getElementById('videoEmbedTab');
+  var fileTab = document.getElementById('videoFileTab');
+  var btnEmbed = document.getElementById('videoTabEmbed');
+  var btnFile = document.getElementById('videoTabFile');
+  if (tab === 'file') {
+    embedTab.style.display = 'none';
+    fileTab.style.display = 'block';
+    btnEmbed.style.borderBottomColor = 'transparent';
+    btnEmbed.style.fontWeight = 'normal';
+    btnFile.style.borderBottomColor = 'var(--accent-color)';
+    btnFile.style.fontWeight = '600';
+  } else {
+    embedTab.style.display = 'block';
+    fileTab.style.display = 'none';
+    btnEmbed.style.borderBottomColor = 'var(--accent-color)';
+    btnEmbed.style.fontWeight = '600';
+    btnFile.style.borderBottomColor = 'transparent';
+    btnFile.style.fontWeight = 'normal';
+  }
+}
+
+// ─── Browse Moodle Files for Video ───
+function browseMoodleVideo() {
+  try {
+    window.parent.postMessage({type: 'customeditor-filepicker', action: 'open', fileType: 'video'}, '*');
+  } catch(e) {
+    alert('File browser is not available. You can use the URL field or Upload File option instead.');
+  }
+}
+
+// ─── Browse Moodle Files for Audio ───
+function browseMoodleAudio() {
+  try {
+    window.parent.postMessage({type: 'customeditor-filepicker', action: 'open', fileType: 'audio'}, '*');
+  } catch(e) {
+    alert('File browser is not available. You can use the URL field or Upload File option instead.');
+  }
+}
+
+// ─── Video Insert (embed URL OR file) ───
 function insertVideo() {
-  var url = document.getElementById('videoUrl').value.trim();
-  var w = document.getElementById('videoWidth').value || 560;
-  var h = document.getElementById('videoHeight').value || 315;
+  // Check which tab is active
+  var fileTab = document.getElementById('videoFileTab');
+  var isFileMode = fileTab && fileTab.style.display !== 'none';
+
   closeModal('videoModal');
   restoreSelection();
-  // Convert YouTube URLs
-  var embedUrl = url;
-  var ytMatch = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([\w-]+)/);
-  if (ytMatch) embedUrl = 'https://www.youtube.com/embed/' + ytMatch[1];
-  var vimeoMatch = url.match(/vimeo\.com\/(\d+)/);
-  if (vimeoMatch) embedUrl = 'https://player.vimeo.com/video/' + vimeoMatch[1];
-  // SECURITY: Whitelist allowed embed domains
-  var allowedDomains = ['youtube.com', 'www.youtube.com', 'youtu.be', 'player.vimeo.com', 'vimeo.com', 'www.dailymotion.com', 'drive.google.com', 'docs.google.com', 'h5p.org', 'codepen.io', 'jsfiddle.net'];
-  try {
-    var urlObj = new URL(embedUrl);
-    var domain = urlObj.hostname.toLowerCase();
-    var allowed = allowedDomains.some(function(d) { return domain === d || domain.endsWith('.' + d); });
-    if (!allowed) {
-      alert('Only videos from YouTube, Vimeo, Dailymotion, and Google Drive are allowed.\n\nDomain "' + domain + '" is not permitted.');
+
+  if (isFileMode) {
+    // ── File / Moodle mode: insert HTML5 <video> ──
+    var file = document.getElementById('videoFile').files[0];
+    var fileUrl = document.getElementById('videoFileUrl').value.trim();
+    var vidWidth = document.getElementById('videoFileWidth').value.trim();
+    var widthAttr = vidWidth ? ' width="' + escapeHtml(vidWidth) + '"' : ' width="100%" style="max-width:560px"';
+
+    if (file) {
+      // Local file upload — convert to data URI
+      var reader = new FileReader();
+      reader.onload = function(e) {
+        var html = '<div style="text-align:center;margin:1em 0"><video controls' + widthAttr + ' style="border-radius:8px;max-width:100%"><source src="' + e.target.result + '" type="' + (file.type || 'video/mp4') + '">Your browser does not support the video tag.</video></div><p><br></p>';
+        document.execCommand('insertHTML', false, html);
+      };
+      reader.readAsDataURL(file);
+    } else if (fileUrl) {
+      // URL mode (from Moodle file picker or manual URL)
+      var testUrl = fileUrl.replace(/\s/g, '').toLowerCase();
+      if (testUrl.indexOf('javascript:') === 0 || testUrl.indexOf('vbscript:') === 0) {
+        alert('This URL protocol is not allowed for security reasons.');
+        return;
+      }
+      var html = '<div style="text-align:center;margin:1em 0"><video controls' + widthAttr + ' style="border-radius:8px;max-width:100%"><source src="' + escapeHtml(fileUrl) + '">Your browser does not support the video tag.</video></div><p><br></p>';
+      document.execCommand('insertHTML', false, html);
+    } else {
+      alert('Please select a video file or enter a URL.');
+    }
+  } else {
+    // ── Embed URL mode (YouTube, Vimeo, etc.): insert <iframe> ──
+    var url = document.getElementById('videoUrl').value.trim();
+    var w = document.getElementById('videoWidth').value || 560;
+    var h = document.getElementById('videoHeight').value || 315;
+    if (!url) { alert('Please enter a video URL.'); return; }
+    // Convert YouTube URLs
+    var embedUrl = url;
+    var ytMatch = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([\w-]+)/);
+    if (ytMatch) embedUrl = 'https://www.youtube.com/embed/' + ytMatch[1];
+    var vimeoMatch = url.match(/vimeo\.com\/(\d+)/);
+    if (vimeoMatch) embedUrl = 'https://player.vimeo.com/video/' + vimeoMatch[1];
+    // SECURITY: Whitelist allowed embed domains
+    var allowedDomains = ['youtube.com', 'www.youtube.com', 'youtu.be', 'player.vimeo.com', 'vimeo.com', 'www.dailymotion.com', 'drive.google.com', 'docs.google.com', 'h5p.org', 'codepen.io', 'jsfiddle.net'];
+    try {
+      var urlObj = new URL(embedUrl);
+      var domain = urlObj.hostname.toLowerCase();
+      var allowed = allowedDomains.some(function(d) { return domain === d || domain.endsWith('.' + d); });
+      if (!allowed) {
+        alert('Only videos from YouTube, Vimeo, Dailymotion, and Google Drive are allowed.\n\nDomain "' + domain + '" is not permitted.');
+        return;
+      }
+      if (urlObj.protocol !== 'https:') {
+        alert('Only HTTPS video URLs are allowed for security.');
+        return;
+      }
+    } catch(e) {
+      alert('Please enter a valid video URL.');
       return;
     }
-    if (urlObj.protocol !== 'https:') {
-      alert('Only HTTPS video URLs are allowed for security.');
-      return;
-    }
-  } catch(e) {
-    alert('Please enter a valid video URL.');
-    return;
+    var vidHtml = '<div style="text-align:center;margin:1em 0"><iframe width="' + w + '" height="' + h + '" src="' + escapeHtml(embedUrl) + '" frameborder="0" allowfullscreen sandbox="allow-scripts allow-same-origin allow-popups allow-presentation" style="border-radius:8px;max-width:100%"></iframe></div><p><br></p>';
+    document.execCommand('insertHTML', false, vidHtml);
   }
-  var vidHtml = '<div style="text-align:center;margin:1em 0"><iframe width="' + w + '" height="' + h + '" src="' + escapeHtml(embedUrl) + '" frameborder="0" allowfullscreen sandbox="allow-scripts allow-same-origin allow-popups allow-presentation" style="border-radius:8px;max-width:100%"></iframe></div><p><br></p>';
-  document.execCommand('insertHTML', false, vidHtml);
+}
+
+// ─── Audio Insert ───
+function insertAudio() {
+  var file = document.getElementById('audioFile').files[0];
+  var url = document.getElementById('audioUrl').value.trim();
+  var title = document.getElementById('audioTitle').value.trim();
+  closeModal('audioModal');
+  restoreSelection();
+
+  if (file) {
+    // Local file upload — convert to data URI
+    var reader = new FileReader();
+    reader.onload = function(e) {
+      var titleHtml = title ? '<div style="font-size:13px;font-weight:600;margin-bottom:4px;color:var(--text-primary,#333)">' + escapeHtml(title) + '</div>' : '';
+      var html = '<div style="margin:1em 0;padding:12px;background:var(--bg-secondary,#f5f5f5);border-radius:8px;border:1px solid var(--border-color,#ddd)">' + titleHtml + '<audio controls style="width:100%;max-width:500px"><source src="' + e.target.result + '" type="' + (file.type || 'audio/mpeg') + '">Your browser does not support the audio element.</audio></div><p><br></p>';
+      document.execCommand('insertHTML', false, html);
+    };
+    reader.readAsDataURL(file);
+  } else if (url) {
+    // URL mode (from Moodle file picker or manual URL)
+    var testUrl = url.replace(/\s/g, '').toLowerCase();
+    if (testUrl.indexOf('javascript:') === 0 || testUrl.indexOf('vbscript:') === 0) {
+      alert('This URL protocol is not allowed for security reasons.');
+      return;
+    }
+    var titleHtml = title ? '<div style="font-size:13px;font-weight:600;margin-bottom:4px;color:var(--text-primary,#333)">' + escapeHtml(title) + '</div>' : '';
+    var html = '<div style="margin:1em 0;padding:12px;background:var(--bg-secondary,#f5f5f5);border-radius:8px;border:1px solid var(--border-color,#ddd)">' + titleHtml + '<audio controls style="width:100%;max-width:500px"><source src="' + escapeHtml(url) + '">Your browser does not support the audio element.</audio></div><p><br></p>';
+    document.execCommand('insertHTML', false, html);
+  } else {
+    alert('Please select an audio file or enter a URL.');
+  }
 }
 
 // ─── Iframe ───

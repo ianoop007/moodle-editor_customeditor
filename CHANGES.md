@@ -1,5 +1,30 @@
 # Changelog
 
+## v3.1.11 (2026-12-12)
+
+**Plugin version:** 2026121200
+
+### Added
+- **Moodle file-picker support for video and audio (Issue #10)** — the Video and
+  Audio features now integrate with Moodle's built-in file picker, bringing the
+  same upload-and-browse experience that images already had.
+- **Video modal redesign** — the video dialog now has two tabs: **Embed URL**
+  (YouTube, Vimeo, Dailymotion — unchanged from before) and **Upload / Moodle**
+  (new). The Upload/Moodle tab lets users pick a video file from Moodle's
+  repository via the 📁 Browse Moodle button, enter a direct video file URL, or
+  upload a local video file. Selected files are inserted as an HTML5 `<video>`
+  element with native playback controls.
+- **Audio embed feature** — new 🔊 Audio menu item under Insert → Content.
+  Opens a modal with a URL field + 📁 Browse Moodle button + local file upload
+  + optional title. Inserts an HTML5 `<audio>` element with controls inside a
+  styled container. Controlled by the existing `enable_audio_embed` admin
+  setting (enabled by default).
+- **Dedicated file-picker types** — editor.js now passes `acceptedTypes` of
+  `'video'` or `'audio'` to Moodle's `M.core_filepicker` when the respective
+  Browse Moodle button is clicked, so the picker filters to the correct file
+  type. Responses use dedicated message types (`customeditor-videopicker-response`,
+  `customeditor-audiopicker-response`) to route URLs back to the correct modal.
+
 ## v3.1.10 (2026-10-12)
 
 **Plugin version:** 2026032412
