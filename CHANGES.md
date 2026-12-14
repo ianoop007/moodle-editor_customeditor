@@ -1,5 +1,31 @@
 # Changelog
 
+## v3.1.12 (2026-12-14)
+
+**Plugin version:** 2026121400
+
+### Fixed
+- **Blank editor / possible content loss on multi-editor pages (Issue #9 follow-up)**
+  — reported with `mod_tracker`, where the second editor could appear blank.
+  In v3.1.10 the continuous sync copied the editor back into the form field
+  every 5 seconds even if the original content had never reached the editor,
+  so a blank editor could overwrite existing text on save. The editor now:
+  - only writes back to the form field after confirming that the original
+    content actually loaded into the editor;
+  - never replaces existing content with an empty editor unless the user has
+    worked in the editor (for example deliberately deleted everything);
+  - retries loading content for a few seconds when the editor is slow to
+    start, and restores content that is cleared shortly after loading;
+  - reloads the latest content if another script moves the editor in the
+    page (which makes the browser reload the editor frame);
+  - falls back to the plain text area when content cannot be loaded at all,
+    instead of showing a blank editor.
+- Diagnostic messages prefixed with `[customeditor]` are written to the
+  browser console when a retry, restore or fallback happens.
+
+### Notes
+- Corrected the release date of v3.1.10 in this changelog (2026-12-12).
+
 ## v3.1.11 (2026-12-12)
 
 **Plugin version:** 2026121200
@@ -25,7 +51,7 @@
   type. Responses use dedicated message types (`customeditor-videopicker-response`,
   `customeditor-audiopicker-response`) to route URLs back to the correct modal.
 
-## v3.1.10 (2026-10-12)
+## v3.1.10 (2026-12-12)
 
 **Plugin version:** 2026032412
 

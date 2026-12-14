@@ -23,7 +23,48 @@
  */
 
 /**
- * Sync all editor iframes to their textareas.
+ * Per-editor write-back functions, keyed by textarea element ID.
+ *
+ * Each function copies its editor's content into the hidden textarea only when
+ * it is safe to do so (see safeWriteBack in init). Editors that never finished
+ * loading are not registered, so their textarea keeps the original content.
+ *
+ * @type {Map<string, Function>}
+ */
+const writeBackRegistry = new Map();
+
+/**
+ * Write a diagnostic message to the browser console.
+ *
+ * @param {string} elementid The textarea element ID.
+ * @param {string} message The message.
+ */
+const logDiagnostic = (elementid, message) => {
+    window.console.warn('[customeditor] ' + elementid + ': ' + message);
+};
+
+/**
+ * Decide whether an HTML string has no meaningful content.
+ *
+ * Text, images, media, tables and similar elements all count as content,
+ * so an image-only or table-only document is never treated as empty.
+ *
+ * @param {string} html The HTML to check.
+ * @returns {boolean} True when the HTML has no text and no content elements.
+ */
+const isEmptyHtml = (html) => {
+    if (!html || !html.trim()) {
+        return true;
+    }
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    if (doc.body.textContent.replace(/\u00a0/g, ' ').trim() !== '') {
+        return false;
+    }
+    return !doc.body.querySelector('img, video, audio, iframe, object, embed, svg, canvas, table, hr, math, input');
+};
+
+/**
+ * Sync all editor iframes in a form to their textareas.
  *
  * @param {HTMLFormElement} form The form element.
  */
@@ -31,13 +72,9 @@ const syncAllEditors = (form) => {
     const iframes = form.querySelectorAll('[id^=custom-editor-iframe-]');
     iframes.forEach((iframe) => {
         const taId = iframe.id.replace('custom-editor-iframe-', '');
-        const ta = document.getElementById(taId);
-        if (ta) {
-            try {
-                ta.value = iframe.contentWindow.getMoodleEditorContent();
-            } catch (e) {
-                window.console.warn('Custom editor sync:', e);
-            }
+        const writeBack = writeBackRegistry.get(taId);
+        if (writeBack) {
+            writeBack();
         }
     });
 };
@@ -126,61 +163,170 @@ export const init = (elementid) => {
         wrapper.appendChild(iframe);
         textarea.parentNode.insertBefore(wrapper, textarea);
 
-        // Load the snapshotted content into the editor.
-        // Uses initialContent captured above — not textarea.value which may
-        // have been overwritten by syncAllEditors() by the time 'load' fires.
-        iframe.addEventListener('load', () => {
-            try {
-                if (initialContent) {
-                    iframe.contentWindow.setMoodleEditorContent(initialContent);
-                }
-            } catch (e) {
-                window.console.warn('Custom editor load:', e);
-            }
+        // ─── Safe content loading and sync (Issue #9 follow-up) ───
+        // The editor only writes back to the textarea once it has confirmed
+        // that the original content really reached the editor. Until then the
+        // textarea keeps the content Moodle rendered, so a failed load can never
+        // blank out existing text on save.
+        const MAX_LOAD_ATTEMPTS = 20;
+        const LOAD_RETRY_MS = 250;
+        const LOAD_WATCHDOG_MS = 20000;
+        const LATE_CHECK_MS = 1500;
+        let ready = false;
+        let failed = false;
+        let loadedOnce = false;
+        let userInteracted = false;
+        let heartbeat = null;
+        let emptyWriteWarned = false;
 
-            // ─── Continuous content sync (fixes multi-textarea save — Issue #9) ───
-            // Keep the hidden textarea updated on every content change, so that
-            // forms using AJAX submission, dynamic-form APIs, or any mechanism
-            // other than the standard <form> submit event receive the content.
-            setTimeout(() => {
-                try {
-                    const iframeDoc = iframe.contentDocument || iframe.contentWindow.document;
-                    const editorEl = iframeDoc.getElementById('editor');
-                    const sourceEl = iframeDoc.getElementById('sourceEditor');
-                    let syncTimer;
-                    const debouncedSync = () => {
-                        clearTimeout(syncTimer);
-                        syncTimer = setTimeout(() => {
-                            try {
-                                textarea.value = iframe.contentWindow.getMoodleEditorContent();
-                            } catch (ignore) {
-                                // Iframe may have navigated or been removed.
-                            }
-                        }, 300);
-                    };
-                    if (editorEl) {
-                        editorEl.addEventListener('input', debouncedSync);
-                    }
-                    if (sourceEl) {
-                        sourceEl.addEventListener('input', debouncedSync);
-                    }
-                    // Heartbeat: sync every 5 s as a fallback for paste, drag-drop,
-                    // toolbar actions (bold, insert image…) that may not fire 'input'.
-                    const heartbeat = setInterval(() => {
-                        if (!document.body.contains(iframe)) {
-                            clearInterval(heartbeat);
-                            return;
-                        }
-                        try {
-                            textarea.value = iframe.contentWindow.getMoodleEditorContent();
-                        } catch (ignore) {
-                            clearInterval(heartbeat);
-                        }
-                    }, 5000);
-                } catch (e) {
-                    window.console.warn('Custom editor continuous sync setup:', e);
+        const safeWriteBack = () => {
+            if (!ready || failed) {
+                return false;
+            }
+            let html;
+            try {
+                html = iframe.contentWindow.getMoodleEditorContent();
+            } catch (ignore) {
+                // Iframe may have navigated or been removed.
+                return false;
+            }
+            if (typeof html !== 'string') {
+                return false;
+            }
+            // Never replace existing content with an empty editor unless the user
+            // actually worked in the editor (for example deleted everything).
+            if (!userInteracted && isEmptyHtml(html) && !isEmptyHtml(textarea.value)) {
+                if (!emptyWriteWarned) {
+                    emptyWriteWarned = true;
+                    logDiagnostic(elementid, 'editor is empty but the field has content; keeping the field content.');
                 }
-            }, 200);
+                return false;
+            }
+            textarea.value = html;
+            return true;
+        };
+
+        const fallbackToTextarea = (reason) => {
+            if (failed) {
+                return;
+            }
+            failed = true;
+            ready = false;
+            writeBackRegistry.delete(elementid);
+            if (heartbeat) {
+                clearInterval(heartbeat);
+                heartbeat = null;
+            }
+            logDiagnostic(elementid, 'could not load content into the editor (' + reason + '). ' +
+                'Showing the plain text area instead so no content is lost.');
+            wrapper.style.display = 'none';
+            textarea.style.display = '';
+        };
+
+        const markInteracted = () => {
+            userInteracted = true;
+        };
+
+        const attachSync = () => {
+            const iframeDoc = iframe.contentDocument || iframe.contentWindow.document;
+            const editorEl = iframeDoc.getElementById('editor');
+            const sourceEl = iframeDoc.getElementById('sourceEditor');
+            let syncTimer;
+            const debouncedSync = () => {
+                markInteracted();
+                clearTimeout(syncTimer);
+                syncTimer = setTimeout(safeWriteBack, 300);
+            };
+            if (editorEl) {
+                editorEl.addEventListener('input', debouncedSync);
+            }
+            if (sourceEl) {
+                sourceEl.addEventListener('input', debouncedSync);
+            }
+            // Any direct use of the editor (typing, clicking a toolbar button,
+            // pasting or dropping) counts as the user working in it.
+            ['keydown', 'pointerdown', 'paste', 'drop'].forEach((type) => {
+                iframeDoc.addEventListener(type, markInteracted, true);
+            });
+            // Heartbeat: sync every 5 s as a fallback for paste, drag-drop,
+            // toolbar actions (bold, insert image…) that may not fire 'input'.
+            if (heartbeat) {
+                clearInterval(heartbeat);
+            }
+            heartbeat = setInterval(() => {
+                if (!document.body.contains(iframe)) {
+                    clearInterval(heartbeat);
+                    heartbeat = null;
+                    return;
+                }
+                safeWriteBack();
+            }, 5000);
+        };
+
+        const applyContent = (content, attempt) => {
+            if (failed) {
+                return;
+            }
+            try {
+                const win = iframe.contentWindow;
+                if (typeof win.setMoodleEditorContent !== 'function' ||
+                        typeof win.getMoodleEditorContent !== 'function') {
+                    throw new Error('editor API not available');
+                }
+                if (!isEmptyHtml(content)) {
+                    win.setMoodleEditorContent(content);
+                    if (isEmptyHtml(win.getMoodleEditorContent())) {
+                        throw new Error('content did not reach the editor');
+                    }
+                }
+                ready = true;
+                writeBackRegistry.set(elementid, safeWriteBack);
+                attachSync();
+                if (attempt > 1) {
+                    logDiagnostic(elementid, 'content loaded after ' + attempt + ' attempts.');
+                }
+                // Late check: if something inside the editor clears the content
+                // shortly after loading, put the original content back once.
+                setTimeout(() => {
+                    try {
+                        if (!failed && !userInteracted && !isEmptyHtml(content) &&
+                                isEmptyHtml(win.getMoodleEditorContent())) {
+                            logDiagnostic(elementid, 'content was cleared after loading; restoring it.');
+                            win.setMoodleEditorContent(content);
+                        }
+                    } catch (ignore) {
+                        // Iframe may have navigated or been removed.
+                    }
+                }, LATE_CHECK_MS);
+            } catch (e) {
+                if (attempt < MAX_LOAD_ATTEMPTS) {
+                    setTimeout(() => applyContent(content, attempt + 1), LOAD_RETRY_MS);
+                } else {
+                    fallbackToTextarea(e.message);
+                }
+            }
+        };
+
+        // If the iframe never loads at all, show the textarea instead of a blank box.
+        setTimeout(() => {
+            if (!loadedOnce) {
+                fallbackToTextarea('editor frame did not load');
+            }
+        }, LOAD_WATCHDOG_MS);
+
+        iframe.addEventListener('load', () => {
+            if (failed) {
+                return;
+            }
+            // On the first load use the snapshot taken at initialisation (not
+            // textarea.value, which a previous submission may have overwritten).
+            // If the frame reloads later (for example because another script moved
+            // it in the page), use the textarea, which holds the latest safe sync.
+            const content = loadedOnce ? (textarea.value || '') : initialContent;
+            loadedOnce = true;
+            ready = false;
+            writeBackRegistry.delete(elementid);
+            applyContent(content, 1);
         });
 
         // ─── Moodle File Picker integration ───
