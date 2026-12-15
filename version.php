@@ -24,9 +24,9 @@
 
 defined('MOODLE_INTERNAL') || die();
 
-$plugin->version   = 2026121400;    // YYYYMMDDXX format.
+$plugin->version   = 2026121500;    // YYYYMMDDXX format.
 $plugin->requires  = 2022112800;    // Moodle 4.1.0 (minimum).
 $plugin->component = 'editor_customeditor';
 $plugin->maturity  = MATURITY_STABLE;
-$plugin->release   = '3.1.12';
+$plugin->release   = '3.1.13';
 $plugin->supported = [401, 503];    // Moodle 4.1 through 5.3.

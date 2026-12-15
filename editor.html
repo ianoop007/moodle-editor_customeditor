@@ -1967,6 +1967,32 @@ body {
 </div>
 
 <script>
+// ─── Firefox: null selection while the editor is hidden (Issue #9) ───
+// Firefox returns null from getSelection() inside an iframe that is not
+// rendered, e.g. an editor in a collapsed Moodle form section (Mozilla bug
+// 827585). Code here reads sel.rangeCount, so a null aborted the editor's
+// start-up script and the editor never received its content. Return an empty
+// selection instead; the real selection is used again once the editor shows.
+(function() {
+  var nativeWinSel = window.getSelection ? window.getSelection.bind(window) : null;
+  var nativeDocSel = document.getSelection ? document.getSelection.bind(document) : null;
+  var noop = function() {};
+  function emptySelection() {
+    return {
+      rangeCount: 0, isCollapsed: true, type: 'None',
+      anchorNode: null, anchorOffset: 0, focusNode: null, focusOffset: 0,
+      toString: function() { return ''; },
+      getRangeAt: function() { throw new DOMException('The editor is not visible.', 'IndexSizeError'); },
+      containsNode: function() { return false; },
+      addRange: noop, removeAllRanges: noop, empty: noop, collapse: noop,
+      collapseToStart: noop, collapseToEnd: noop, selectAllChildren: noop,
+      extend: noop, setBaseAndExtent: noop, modify: noop, deleteFromDocument: noop
+    };
+  }
+  window.getSelection = function() { return (nativeWinSel && nativeWinSel()) || emptySelection(); };
+  document.getSelection = function() { return (nativeDocSel && nativeDocSel()) || emptySelection(); };
+})();
+
 // ─── Read Settings from URL params (passed by Moodle lib.php) ───
 var _editorSettings = {};
 (function() {

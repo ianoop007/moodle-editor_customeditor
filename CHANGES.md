@@ -1,5 +1,21 @@
 # Changelog
 
+## v3.1.13 (2026-12-15)
+
+**Plugin version:** 2026121500
+
+### Fixed
+- **Second editor falls back to a plain text area in Firefox (Issue #9)** —
+  root cause of the `mod_tracker` report. Firefox returns `null` from
+  `getSelection()` inside an iframe that is hidden with `display: none`
+  (Mozilla bug 827585), for example an editor in a collapsed form section
+  such as "Solution". The editor's start-up code read `rangeCount` from that
+  null value, which stopped the rest of its script, so the editor never
+  received its content. v3.1.11 and earlier showed a blank editor; v3.1.12's
+  safeguards showed the plain text area instead and kept the content.
+  The editor now treats a missing selection as an empty one, so editors in
+  collapsed sections load normally in Firefox. Only `editor.html` changed.
+
 ## v3.1.12 (2026-12-14)
 
 **Plugin version:** 2026121400
